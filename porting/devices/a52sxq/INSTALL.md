@@ -44,6 +44,13 @@ esse arquivo (copie para o PC): é a volta ao Android.
 Nada é apagado e o `/data` não é tocado: o Android continua ali, só não inicializa enquanto a `boot`
 for a do HackiOS.
 
+Se aparecer **`No Operating System Found!`** em vez da tela do HackiOS, o `boot.img` foi escrito mas o
+UEFI dele não achou o loader: ele é o Mu-Silicium puro, que procura um sistema no armazenamento (este
+aparelho não tem um ESP) e desiste. O UEFI do CI não é puro — `porting/tools/uefi_changes.py` faz as
+duas mudanças que `Documentation/porting.md` passo 2 pede (o shim copia o payload para `0xAC000000`; o
+boot manager inicia o `loader.efi` dele) —, então um `boot.img` gerado antes dessas mudanças dá
+exatamente essa tela. Volte ao Android com o ZIP de restauração e flash o pacote de um build novo.
+
 ## 3. Instalar (Odin, opcional)
 
 Para quem prefere o modo Download, sem TWRP:

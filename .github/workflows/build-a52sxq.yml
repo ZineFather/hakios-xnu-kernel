@@ -101,7 +101,9 @@ jobs:
         run: python3 tools/device.py add a52sxq --from porting/devices/a52sxq
       - name: Build the loader with the no-persistent-log guard
         env:
-          LOADER_CFLAGS: -DHAKIOS_NO_PERSISTENT_LOG=1
+          # (-DPAYLOAD_BASE: where build_uefi.sh has the shim leave the payload, so
+          #  that the loader looks for it there. porting/tools/uefi_changes.py)
+          LOADER_CFLAGS: -DHAKIOS_NO_PERSISTENT_LOG=1 -DPAYLOAD_BASE=0xAC000000
         run: arch/arm64/boot/build.sh
       - name: The built loader keeps its log in RAM only
         run: python3 porting/tools/check_built_loader.py --kernel-src .
@@ -147,7 +149,7 @@ jobs:
         run: make kernel
       - name: Build the loader with the no-persistent-log guard
         env:
-          LOADER_CFLAGS: -DHAKIOS_NO_PERSISTENT_LOG=1
+          LOADER_CFLAGS: -DHAKIOS_NO_PERSISTENT_LOG=1 -DPAYLOAD_BASE=0xAC000000
         run: make loader
       - name: The built loader keeps its log in RAM only
         run: python3 porting/tools/check_built_loader.py --kernel-src .

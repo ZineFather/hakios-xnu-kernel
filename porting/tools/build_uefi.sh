@@ -45,6 +45,12 @@ fi
 
 cd "$src"
 
+# (stock Mu-Silicium looks for an operating system on the storage and finds none on
+#  this phone: the two changes that make it start HakiOS's loader from the payload,
+#  Documentation/porting.md step 2. Idempotent: a checkout already changed is left as
+#  it is.)
+python3 "$here/uefi_changes.py" "$src"
+
 if [ "${SETUP_ENV:-1}" = 1 ]; then
 	pm="${PACKAGE_MANAGER:-apt}"
 	# (setup_env.sh installs without refreshing the index, so a fresh image with an

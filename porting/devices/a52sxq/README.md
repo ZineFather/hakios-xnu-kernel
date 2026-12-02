@@ -6,21 +6,23 @@
 | Codename | `a52sxq` |
 | SoC | Qualcomm Snapdragon 778G / SM7325 (yupik; SC7280 software family) |
 | Architecture | ARM64 |
-| Status | **kernel and loader built in CI; never built and never booted on this phone** |
+| Status | **kernel, loader, UEFI and a boot image built in CI; never booted on this phone** |
 
-> **NO A52s BOOT IMAGE EXISTS. READ-ONLY INSPECTION ONLY.**
+> **THE CI BUILDS AN INSTALLABLE BOOT IMAGE. NOTHING HAS RUN ON THIS PHONE YET.**
 >
 > The connected SM-A528B was inspected over ADB on 2026-11-25. Identity, memory,
 > Android display modes and the Android device tree were read. No HakiOS driver was
 > tested and no HakiOS boot was attempted. The stock bootloader uses Samsung
 > Download/Odin, not Fastboot; HakiOS's `fastboot boot` entry path is unavailable.
 >
-> The supplied z3q example uses TWRP to write an Android boot image to the persistent
-> `boot` partition. That method is also blocked by the no-write policy.
+> So the image is installed the way this phone can: the CI's `a52sxq-image` artifact holds `boot.img` and the
+> packages built from it, and one of them is flashed to the `boot` partition from TWRP or Download mode, after
+> the installer saved that partition. No other partition is written. [`INSTALL.md`](INSTALL.md) is the procedure;
+> the z3q example's `/data` resize and GPT edits are not part of it.
 
-The successful [A52s CI run for port source commit `261db29`](https://github.com/ZineFather/hakios-xnu-kernel/actions/runs/45519914845)
-publishes the kernel, loader and audit reports as separate artifacts. They are development outputs, not an install
-package. See [`BUILDING.md`](BUILDING.md) for the host workflow and current image/boot blockers.
+The [A52s workflow](../../../.github/workflows/build-a52sxq.yml) publishes `a52sxq-kernel`, `a52sxq-loader`,
+`a52sxq-audit` and `a52sxq-image`. See [`BUILDING.md`](BUILDING.md) for the host workflow and what each stage
+proves, and [`INSTALL.md`](INSTALL.md) for the install, the restore and the identity Darwin needs.
 
 ## Files
 
@@ -37,6 +39,7 @@ package. See [`BUILDING.md`](BUILDING.md) for the host workflow and current imag
 | `firmware.conf` | What firmware is missing; no vendor blobs are included. |
 | `build.sh` | Host-side build wrapper for a Linux/WSL2 checkout. It never runs a device write command. |
 | `BUILDING.md` | HakiOS package workflow. |
+| `INSTALL.md` | How the boot image is installed on the phone, and how Android comes back. |
 
 ## State
 
@@ -59,17 +62,19 @@ These observations do not validate any HakiOS driver or boot path:
 | GPU | `gpu-a660` / `gpu=1` | **not tested** |
 | Sound, camera, Wi-Fi, haptics | — | **not tested** |
 
-## What a boot would need
+## What a boot needs
 
-1. A **Fastboot-capable boot path** for this phone. The stock Samsung Download/Odin
-   bootloader does not provide one. Do not substitute flashing or Odin.
-2. A phone-specific **UEFI build** and its `uefi { }` framebuffer section.
-3. The phone's own **device tree** (now collected read-only); its UEFI handoff values
-   still need to be verified separately.
-4. Firmware extracted from this phone, used only within the law and never written back.
-5. A Linux/WSL2 host with the HakiOS checkout and ARM64 toolchain.
-6. A supported non-persistent boot path; this Samsung does not expose HakiOS's
-   required Fastboot path, so the current port cannot be started on this phone.
+1. The **UEFI build** for this phone: Mu-Silicium's `a52sxqPkg`, which
+   `porting/tools/build_uefi.sh` builds and the board file's `uefi { }` describes
+   (`FD_BASE` 0x9FD00000, 2 MB).
+2. The **loader's framebuffer**: 0xE1000000, the region this phone reserves for its splash
+   and Mu-Silicium reserves as "Display Reserved" (`board.dts` `loader { }`).
+3. The **identity** Darwin is told it runs on: from an iPhone IPSW, never built in CI
+   (`Documentation/darwin26-boot.md`); without it the run stops at the loader's banner.
+4. The **boot partition**, written once from TWRP or Download mode, with the phone's
+   own image saved first ([`INSTALL.md`](INSTALL.md)).
+5. Firmware and drivers for the Samsung panel, touch, PMIC, audio, sensors and modem;
+   none is verified on this phone yet.
 
 ## Build
 

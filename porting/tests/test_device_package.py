@@ -36,13 +36,21 @@ class DevicePackageTests(unittest.TestCase):
         text = (PACKAGE / "README.md").read_text(encoding="utf-8")
         self.assertNotIn("One sentence: how far it boots", text)
         self.assertNotIn("| SoC | CHIP", text)
-        self.assertIn("never built and never booted", text)
+        self.assertIn("never booted", text)
         self.assertIn("not tested", text)
 
     def test_board_does_not_claim_unverified_features(self) -> None:
         text = (PACKAGE / "board.dts").read_text(encoding="utf-8")
         self.assertIn("features = <>;", text)
-        self.assertNotIn("uefi {", text)
+
+    def test_board_names_the_uefi_the_phone_runs(self) -> None:
+        # (the loader and uefi values are the phone's own: Mu-Silicium's a52sxq port for the FD,
+        #  and the splash region the phone reserves for the framebuffer)
+        text = (PACKAGE / "board.dts").read_text(encoding="utf-8")
+        self.assertIn("fb-base = <0xE1000000>;", text)
+        self.assertIn("fd-base = <0x9FD00000>;", text)
+        self.assertIn("fd-size = <0x200000>;", text)
+        self.assertIn("header-version = <1>;", text)
 
     def test_build_script_has_no_persistent_write_command(self) -> None:
         text = (PACKAGE / "build.sh").read_text(encoding="utf-8").lower()

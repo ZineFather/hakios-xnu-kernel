@@ -2,16 +2,19 @@
 #
 # Everything heavy runs here, on GitHub's runners, so a low-end local host only
 # runs the light commands. No job talks to a phone and no job contains a device
-# command: the only device operation this project permits is a person running
-# `fastboot boot <image>` at the phone, and there is no such step here.
+# command: the install is a person flashing the boot image this workflow builds
+# (TWRP or Samsung's Download/Odin mode -- the phone has no `fastboot boot`), and
+# porting/devices/a52sxq/INSTALL.md walks through it.
 #
 #   checks  the porting tool's tests, the device package structure, the package audit
 #   loader  a real UEFI loader build with RAM-only logging, then the loader check
 #   kernel  the XNU kernel and the loader on a macOS runner (on by default; a
 #           manual run can opt out with the HAKIOS_BUILD_KERNEL input, and the
 #           repository variable HAKIOS_BUILD_KERNEL=false disables it entirely).
-#           No image: an image needs the phone's own `loader { }` values, which
-#           are not read yet, and tools/image.py refuses to guess them.
+#   image   the phone's UEFI (Mu-Silicium's a52sxq port), that kernel and loader
+#           as one boot.img, and the TWRP/Odin packages built from it. The upload
+#           is what to install; the loader stops at its own banner until an image
+#           is built with an iPhone identity from your own IPSW (INSTALL.md, 4).
 name: a52sxq
 
 on:
@@ -148,11 +151,8 @@ jobs:
         run: make loader
       - name: The built loader keeps its log in RAM only
         run: python3 porting/tools/check_built_loader.py --kernel-src .
-      # `make image` is deliberately not run: an image needs a `loader { }`
-      # section in arch/arm64/boot/dts/a52sxq/board.dts (the framebuffer base and
-      # the rest of the phone's loader platform description), and that data has
-      # not been read from this phone. tools/image.py refuses a loader that does
-      # not name the board, which is the right answer until those values are real.
+      # (`make image` is the `image` job's: it needs this kernel, the loader and
+      # the phone's own UEFI build, which is a separate, long EDK2 build.)
       - name: Collect the built kernel and loader
         run: |
           mkdir -p build/kernel
@@ -163,5 +163,77 @@ jobs:
         with:
           name: a52sxq-kernel
           path: build/kernel/
+          if-no-files-found: error
+          retention-days: 14
+
+  image:
+    name: boot image and installer (TWRP, Odin)
+    # The one artifact to install. It needs the kernel and the loader the jobs
+    # above built, and it builds the phone's UEFI itself: Samsung's bootloader
+    # starts Mu-Silicium's UEFI, and the UEFI starts HakiOS's loader.
+    needs: [kernel, loader]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Import the device package into the checkout (host-side only)
+        run: python3 tools/device.py add a52sxq --from porting/devices/a52sxq
+      - name: The kernel and the loader the other jobs built
+        uses: actions/download-artifact@v4
+        with:
+          name: a52sxq-kernel
+          path: build/kernel
+      - name: Mu-Silicium's UEFI for a52sxq
+        # SILICIUM_UEFI.fd, BootShim.bin and device-tree.dtb into firmware/a52sxq/uefi/,
+        # at the FD base and size the board file's uefi { } names.
+        run: bash porting/tools/build_uefi.sh firmware/a52sxq/uefi
+      - name: The boot image the phone's bootloader takes
+        run: |
+          python3 tools/image.py build --board a52sxq \
+            --kernel build/kernel/mach.development.bcm2837 \
+            --loader build/kernel/loader.efi
+          ls -l build/images/a52sxq
+      - name: The packages TWRP and Odin take
+        run: python3 porting/tools/mkinstaller.py --boot build/images/a52sxq/boot.img --out build/installer
+      - name: The packages hold a boot image a recovery can run
+        run: |
+          python3 - <<'PY'
+          import pathlib, sys, tarfile, zipfile
+
+          boot = pathlib.Path("build/images/a52sxq/boot.img").read_bytes()
+          problems = []
+          if boot[:8] != b"ANDROID!":
+              problems.append("boot.img is not an Android boot image")
+          installer = zipfile.ZipFile("build/installer/HackiOS-a52sxq-install-TWRP.zip")
+          names = installer.namelist()
+          if "META-INF/com/google/android/update-binary" not in names:
+              problems.append("the installer has no update-binary")
+          else:
+              script = installer.getinfo("META-INF/com/google/android/update-binary")
+              if not (script.external_attr >> 16) & 0o111:
+                  problems.append("TWRP would not run update-binary: it is not executable")
+              if b"boot-stock.img" not in installer.read(script):
+                  problems.append("the installer does not back the boot partition up")
+          if "boot.img" not in names:
+              problems.append("the installer holds no boot.img")
+          elif installer.read("boot.img")[: len(boot)] != boot:
+              problems.append("the installer's boot.img is not this build's")
+          restore = zipfile.ZipFile("build/installer/HackiOS-a52sxq-restore-stock-boot-TWRP.zip")
+          if b"boot-stock.img" not in restore.read("META-INF/com/google/android/update-binary"):
+              problems.append("the restore does not use the backup")
+          if "boot.img" not in tarfile.open("build/installer/HackiOS-a52sxq-boot.tar").getnames():
+              problems.append("the Odin tar holds no boot.img")
+          print("\n".join(problems) if problems else "installer: PASS")
+          sys.exit(1 if problems else 0)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: a52sxq-image
+          path: |
+            build/images/a52sxq/
+            build/installer/
           if-no-files-found: error
           retention-days: 14

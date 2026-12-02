@@ -14,4 +14,24 @@
 	backlight {
 		type = "soft";
 	};
+
+	// Where the framebuffer the firmware reports is. Read from this phone's own device tree, which
+	// reserves `cont_splash_region` at 0xE1000000 (0x02300000 bytes, porting/reports/A52SXQ_DEVICE_INSPECTION.md),
+	// and from Mu-Silicium's a52sxq memory map, which reserves the same address as "Display Reserved"
+	// (Platforms/Samsung/a52sxqPkg/Library/MemoryMapLib/MemoryMapLib.c, 0x02400000 bytes).
+	// A phone whose UEFI reports another base is not this board: the loader then says so (the log's
+	// "display W x H at ADDRESS" is the value to put here, Documentation/porting.md step 3).
+	loader {
+		fb-base = <0xE1000000>;
+	};
+
+	// The UEFI the phone runs, as arch/arm64/boot/mkboot.py packs it into an Android boot image.
+	// These are Mu-Silicium's own a52sxq values (Resources/Configs/a52sxq.toml): the base and size of
+	// its FD, the kernel header the phone's bootloader takes, and gzip with the device tree appended.
+	// firmware/a52sxq/uefi/ holds the three files of its build; porting/tools/build_uefi.sh makes them.
+	uefi {
+		fd-base = <0x9FD00000>;
+		fd-size = <0x200000>;
+		header-version = <1>;
+	};
 };

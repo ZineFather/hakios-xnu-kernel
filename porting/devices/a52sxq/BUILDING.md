@@ -1,7 +1,7 @@
 # A52s build, debug, and boot status
 
 This guide is specific to the Samsung Galaxy A52s 5G (`a52sxq`, SM-A528B). It documents the host-side bring-up
-workflow and its current limits. It does **not** provide a flash or install procedure.
+workflow and its current limits. Installing the result on the phone is [`INSTALL.md`](INSTALL.md).
 
 ## Current state
 
@@ -10,14 +10,15 @@ workflow and its current limits. It does **not** provide a flash or install proc
 | Device package and board-table integration | Checked by CI |
 | ARM64 XNU kernel | Built successfully in CI; includes the `a52sxq` board entry |
 | AArch64 UEFI loader | Built successfully in CI with persistent log writes disabled and checked |
-| Android boot image | Not generated; verified A52s UEFI platform values are missing |
+| A52s UEFI (Mu-Silicium `a52sxqPkg`) | Built by the workflow's `image` job; the phone is not on Mu-Silicium's list of active devices |
+| Android boot image | Built by the workflow from the three above (`uefi { }` in `board.dts` has the FD base and size) |
 | Physical A52s boot | Not attempted; later ADB inspection was read-only |
-| Flash/install | Unsupported and prohibited by this port's storage policy |
+| Install | TWRP zip or Odin AP tar, writing `boot` only; a restore zip puts the phone's own back |
 
-The successful [A52s workflow](https://github.com/ZineFather/hakios-xnu-kernel/actions/runs/45519914845) publishes
-three temporary artifacts: `a52sxq-kernel`, `a52sxq-loader`, and `a52sxq-audit`. The kernel/loader artifact is
-useful for inspection and continued development; it is not an Android boot image and cannot be installed on the
-phone. Artifacts expire after 14 days.
+The [A52s workflow](../../../.github/workflows/build-a52sxq.yml) publishes `a52sxq-kernel`, `a52sxq-loader`,
+`a52sxq-audit` and `a52sxq-image`: the last holds `boot.img` and the packages built from it, which are what to
+install. Artifacts expire after 14 days. The loader stops at its own banner until the image carries an iPhone
+identity from your own IPSW (`INSTALL.md`, step 4): the identity is Apple's data and is never built in CI.
 
 ## How the port is put together
 
@@ -31,9 +32,10 @@ The device package under `porting/devices/a52sxq/` provides the board-specific i
 4. The kernel build produces an ARM64 Mach-O kernel. The loader build produces an AArch64 UEFI PE image.
 5. The loader is built with `HAKIOS_NO_PERSISTENT_LOG`; a binary check rejects it if the persistent `logdump`
    write string remains. CI stores build outputs and audit reports as separate artifacts.
-6. An Android boot image can only be assembled after a correct A52s UEFI build and the phone's measured loader
-   platform description are present. The current `board.dts` intentionally has no `loader { }` block, so the
-   image builder must not guess those values.
+6. The Android boot image is assembled from Mu-Silicium's A52s UEFI (`porting/tools/build_uefi.sh`), the kernel,
+   the loader and the payload; its FD base and size are the ones that UEFI build uses, not guesses.
+7. `porting/tools/mkinstaller.py` turns that `boot.img` into the TWRP installer, the restore zip and the Odin
+   tar. Those write `boot` and nothing else, when a person flashes them.
 
 These checks prove the host build and package structure only. They do not prove that the display, input, storage,
 power, or any other driver works on a physical A52s.

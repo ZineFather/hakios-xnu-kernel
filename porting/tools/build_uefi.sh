@@ -28,6 +28,11 @@ MODE="${MODE:-RELEASE}"
 dest="${1:-$top/firmware/$DEVICE/uefi}"
 src="${MU_SILICIUM:-$top/build/mu-silicium}"
 
+# (every path becomes absolute here: the script cd's into the Mu-Silicium checkout
+#  below, and a relative $1 or MU_SILICIUM would then resolve against that checkout)
+case "$dest" in /*) ;; *) dest="$PWD/$dest" ;; esac
+case "$src" in /*) ;; *) src="$PWD/$src" ;; esac
+
 for tool in git python3 make clang; do
 	command -v "$tool" > /dev/null || { echo "build_uefi.sh: no $tool" >&2; exit 2; }
 done

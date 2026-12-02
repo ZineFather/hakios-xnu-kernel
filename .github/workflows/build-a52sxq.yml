@@ -196,6 +196,12 @@ jobs:
             --kernel build/kernel/mach.development.bcm2837 \
             --loader build/kernel/loader.efi
           ls -l build/images/a52sxq
+          # (image.py falls back to a payload, which no recovery and no Odin can install, when
+          #  the UEFI build is not where it looks: fail here instead of at the next step)
+          test -s build/images/a52sxq/boot.img || {
+            echo "no boot.img: build_uefi.sh left no UEFI in firmware/a52sxq/uefi" >&2
+            exit 1
+          }
       - name: The packages TWRP and Odin take
         run: python3 porting/tools/mkinstaller.py --boot build/images/a52sxq/boot.img --out build/installer
       - name: The packages hold a boot image a recovery can run

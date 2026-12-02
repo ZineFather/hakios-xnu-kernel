@@ -7,14 +7,21 @@
 #
 #   checks  the porting tool's tests, the device package structure, the package audit
 #   loader  a real UEFI loader build with RAM-only logging, then the loader check
-#   kernel  the XNU kernel and the loader on a macOS runner (on by default; set the
-#           repository variable HAKIOS_BUILD_KERNEL=false to skip it). No image:
-#           an image needs the phone's own `loader { }` values, which are not read
-#           yet, and tools/image.py refuses to guess them.
+#   kernel  the XNU kernel and the loader on a macOS runner (on by default; a
+#           manual run can opt out with the HAKIOS_BUILD_KERNEL input, and the
+#           repository variable HAKIOS_BUILD_KERNEL=false disables it entirely).
+#           No image: an image needs the phone's own `loader { }` values, which
+#           are not read yet, and tools/image.py refuses to guess them.
 name: a52sxq
 
 on:
   workflow_dispatch:
+    inputs:
+      HAKIOS_BUILD_KERNEL:
+        description: "Build the XNU kernel and loader on the macOS runner"
+        required: false
+        type: boolean
+        default: true
   push:
     branches: [a52sxq-port]
     paths:
@@ -105,8 +112,9 @@ jobs:
   kernel:
     name: kernel and loader
     # On by default: the heavy build belongs on GitHub's runner, not a low-end
-    # local host. Set the repository variable HAKIOS_BUILD_KERNEL=false to skip it.
-    if: vars.HAKIOS_BUILD_KERNEL != 'false'
+    # local host. A manual dispatch may opt out for one run, and the repository
+    # variable HAKIOS_BUILD_KERNEL=false disables the job for every trigger.
+    if: ${{ vars.HAKIOS_BUILD_KERNEL != 'false' && (github.event_name != 'workflow_dispatch' || inputs.HAKIOS_BUILD_KERNEL) }}
     # The macOS arm64 pool has been at capacity for this repository ("job was not
     # acquired by Runner of type hosted"), so the job runs on the Intel macOS
     # runner, whose pool is separate. Apple's build system cross-compiles the

@@ -41,8 +41,17 @@ fi
 cd "$src"
 
 if [ "${SETUP_ENV:-1}" = 1 ]; then
+	pm="${PACKAGE_MANAGER:-apt}"
+	# (setup_env.sh installs without refreshing the index, so a fresh image with an
+	#  old one 404s on the exact versions it asks for: binutils-aarch64-linux-gnu)
+	if [ "$pm" = apt ]; then
+		refresh=()
+		[ "$(id -u)" -ne 0 ] && refresh=(sudo)
+		"${refresh[@]}" apt-get update \
+			|| echo "build_uefi.sh: apt-get update failed, using the index as it is" >&2
+	fi
 	# (installs the compiler, lld, aarch64 binutils and the EDK2 python packages; needs sudo on apt)
-	bash ./setup_env.sh -p "${PACKAGE_MANAGER:-apt}"
+	bash ./setup_env.sh -p "$pm"
 	export CLANGPDB_AARCH64_PREFIX=aarch64-linux-gnu-
 fi
 

@@ -189,6 +189,44 @@ def boot_manager(root, base, size):
 #define HAKIOS_PAYLOAD_SIZE  {size:#x}
 #define HAKIOS_PAYLOAD_MAGIC {MAGIC}     // "XNUP" (arch/arm64/boot/mkpayload.py)
 
+// (the byte copy and the name compare are here rather than CopyMem and AsciiStrCmp:
+// this module does not list BaseMemoryLib or BaseLib, and adding a library class to a
+// module's .inf is a change to the EDK2 build the port does not need)
+//
+STATIC
+VOID
+HakiosCopy (
+  VOID        *To,
+  CONST VOID  *From,
+  UINTN        Length
+  )
+{{
+  UINT8        *Dst = (UINT8 *)To;
+  CONST UINT8  *Src = (CONST UINT8 *)From;
+  UINTN        Index;
+
+  for (Index = 0; Index < Length; Index++) {{
+    Dst[Index] = Src[Index];
+  }}
+}}
+
+STATIC
+BOOLEAN
+HakiosNameIs (
+  CONST CHAR8  *Name,
+  CONST CHAR8  *Wanted
+  )
+{{
+  while (*Wanted != '\\0') {{
+    if (*Name != *Wanted) {{
+      return FALSE;
+    }}
+    Name++;
+    Wanted++;
+  }}
+  return (BOOLEAN)(*Name == '\\0');
+}}
+
 STATIC
 EFI_STATUS
 EFIAPI
@@ -205,8 +243,8 @@ HakiosStartPayload (
   VOID         *Image;
   EFI_HANDLE   Handle;
 
-  CopyMem (&Magic, Base, sizeof (Magic));
-  CopyMem (&Size, Base + sizeof (Magic), sizeof (Size));
+  HakiosCopy (&Magic, Base, sizeof (Magic));
+  HakiosCopy (&Size, Base + sizeof (Magic), sizeof (Size));
   if (Magic != HAKIOS_PAYLOAD_MAGIC) {{
     return EFI_NOT_FOUND;
   }}
@@ -219,18 +257,18 @@ HakiosStartPayload (
     CHAR8   Name[17];
     UINT32  Length;
 
-    CopyMem (Name, Base + At, 16);
+    HakiosCopy (Name, Base + At, 16);
     Name[16] = '\\0';
-    CopyMem (&Length, Base + At + 16, sizeof (Length));
+    HakiosCopy (&Length, Base + At + 16, sizeof (Length));
     if (At + 24 + Length > End) {{
       break;
     }}
-    if (AsciiStrCmp (Name, "loader.efi") == 0) {{
+    if (HakiosNameIs (Name, "loader.efi")) {{
       Status = gBS->AllocatePool (EfiBootServicesData, Length, &Image);
       if (EFI_ERROR (Status)) {{
         return Status;
       }}
-      CopyMem (Image, Base + At + 24, Length);
+      HakiosCopy (Image, Base + At + 24, Length);
       Status = gBS->LoadImage (TRUE, gImageHandle, NULL, Image, Length, &Handle);
       if (!EFI_ERROR (Status)) {{
         DEBUG ((EFI_D_INFO, "%a: starting HakiOS's loader (%u bytes)\\n", __FUNCTION__, Length));

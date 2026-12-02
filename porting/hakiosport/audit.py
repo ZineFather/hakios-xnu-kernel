@@ -190,6 +190,15 @@ _COMPILED = tuple(
     for pattern, category, severity, rationale, mitigation in RULES
 )
 
+#: A device-side write the workflow makes on purpose, said so on its own line:
+#:
+#:   dd if=boot.img of=/dev/block/by-name/boot bs=4096 conv=fsync   # hakios-declared-write: ...
+#:
+#: The write is still a finding and the line is still listed in the report; the text after
+#: the marker is the reason, and has to say what the write does and what undoes it. Nothing
+#: that is not on the line can declare it, so the finding cannot be silenced from elsewhere.
+DECLARED = re.compile(r"#\s*hakios-declared-write:\s*(\S.*?)\s*$", re.IGNORECASE)
+
 
 def _is_text(path: Path) -> bool:
     if path.name in TEXT_NAMES:
@@ -211,8 +220,14 @@ def scan_file(path: Path) -> list[Finding]:
             # Comments in Python are still scanned for fastboot/logdump so that a
             # "we used to flash here" note is visible; pure prose is not.
             pass
+        declared = DECLARED.search(line)
         for regex, category, severity, rationale, mitigation in _COMPILED:
             if regex.search(line):
+                reason = mitigation
+                if not reason and declared and category == PERSISTENT:
+                    # (the write the port is for -- an installer a person flashes -- names itself;
+                    #  the reason goes into the report as the mitigation)
+                    reason = f"declared by the line itself: {declared.group(1)}"
                 findings.append(
                     Finding(
                         path=str(path),
@@ -221,7 +236,7 @@ def scan_file(path: Path) -> list[Finding]:
                         category=category,
                         severity=severity,
                         rationale=rationale,
-                        mitigated_by=mitigation,
+                        mitigated_by=reason,
                     )
                 )
     return findings

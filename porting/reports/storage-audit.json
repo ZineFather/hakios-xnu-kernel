@@ -4,9 +4,9 @@
   ],
   "summary": {
     "counts": {
-      "device-side RAM operation": 26,
-      "device-side persistent write": 9,
-      "host-side write": 8
+      "device-side RAM operation": 27,
+      "device-side persistent write": 13,
+      "host-side write": 9
     },
     "unmitigated_persistent": 0,
     "unmitigated": []
@@ -340,6 +340,60 @@
       "path": "porting/hakiosport/runner.py",
       "line": 132,
       "text": "with self.audit_path.open(\"a\", encoding=\"utf-8\") as handle:",
+      "category": "host-side write",
+      "severity": "info",
+      "rationale": "writes a file on the host",
+      "mitigated_by": ""
+    },
+    {
+      "path": "porting/tools/installer/update-binary-install.sh",
+      "line": 39,
+      "text": "dd if=\"$BLOCK\" of=\"$BACKUP\" bs=4096 || die \"the backup failed\"   # hakios-declared-write: the backup this installer takes of the boot partition, into /sdcard/HackiOS",
+      "category": "device-side persistent write",
+      "severity": "critical",
+      "rationale": "raw block write",
+      "mitigated_by": "declared by the line itself: the backup this installer takes of the boot partition, into /sdcard/HackiOS"
+    },
+    {
+      "path": "porting/tools/installer/update-binary-install.sh",
+      "line": 43,
+      "text": "dd if=\"$IMG\" of=\"$BLOCK\" bs=4096 conv=fsync || die \"the write failed\"   # hakios-declared-write: the install itself, into the boot partition only; restore-stock-boot-TWRP.zip writes the backup above back",
+      "category": "device-side persistent write",
+      "severity": "critical",
+      "rationale": "raw block write",
+      "mitigated_by": "declared by the line itself: the install itself, into the boot partition only; restore-stock-boot-TWRP.zip writes the backup above back"
+    },
+    {
+      "path": "porting/tools/installer/update-binary-install.sh",
+      "line": 51,
+      "text": "if dd if=\"$BLOCK\" of=\"$WORK/readback.img\" bs=4096 count=\"$blocks\" 2> /dev/null && cmp -s \"$IMG\" \"$WORK/readback.img\"; then   # hakios-declared-write: reads the boot partition back to compare it with the image; writes only /tmp",
+      "category": "device-side persistent write",
+      "severity": "critical",
+      "rationale": "raw block write",
+      "mitigated_by": "declared by the line itself: reads the boot partition back to compare it with the image; writes only /tmp"
+    },
+    {
+      "path": "porting/tools/installer/update-binary-restore.sh",
+      "line": 21,
+      "text": "dd if=\"$BACKUP\" of=\"$BLOCK\" bs=4096 conv=fsync || die \"the write failed\"   # hakios-declared-write: puts the phone's own boot image back, from the backup the installer took",
+      "category": "device-side persistent write",
+      "severity": "critical",
+      "rationale": "raw block write",
+      "mitigated_by": "declared by the line itself: puts the phone's own boot image back, from the backup the installer took"
+    },
+    {
+      "path": "porting/tools/mkinstaller.py",
+      "line": 6,
+      "text": "The phone's bootloader is Samsung's Download/Odin one: it has no `fastboot boot`, so a",
+      "category": "device-side RAM operation",
+      "severity": "info",
+      "rationale": "starts an image from RAM; writes nothing",
+      "mitigated_by": ""
+    },
+    {
+      "path": "porting/tools/mkinstaller.py",
+      "line": 65,
+      "text": "with tarfile.open(path, 'w') as archive:",
       "category": "host-side write",
       "severity": "info",
       "rationale": "writes a file on the host",

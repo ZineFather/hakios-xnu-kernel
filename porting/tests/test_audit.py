@@ -73,6 +73,38 @@ class AuditScanTests(unittest.TestCase):
         self.assertEqual(whole["unmitigated_persistent"], 2)  # flash + adb push
         self.assertEqual(whole["counts"][audit.RAM], 1)
 
+    def test_a_declared_write_is_reported_with_its_reason(self) -> None:
+        path = self.root / "install.sh"
+        path.write_text(
+            "dd if=boot.img of=/dev/block/by-name/boot bs=4096 conv=fsync"
+            "   # hakios-declared-write: the TWRP installer, after saving the partition\n",
+            encoding="utf-8",
+        )
+        findings = audit.scan_file(path)
+        self.assertEqual(len(findings), 1)
+        self.assertTrue(findings[0].mitigated)
+        self.assertIn("after saving the partition", findings[0].mitigated_by)
+        self.assertEqual(audit.summarize(findings)["unmitigated_persistent"], 0)
+
+    def test_an_undeclared_write_stays_unmitigated(self) -> None:
+        path = self.root / "undeclared.sh"
+        path.write_text("dd if=boot.img of=/dev/block/by-name/boot bs=4096\n", encoding="utf-8")
+        findings = audit.scan_file(path)
+        self.assertEqual(len(findings), 1)
+        self.assertFalse(findings[0].mitigated)
+        self.assertEqual(audit.summarize(findings)["unmitigated_persistent"], 1)
+
+    def test_a_declaration_does_not_reach_another_line(self) -> None:
+        path = self.root / "mixed.sh"
+        path.write_text(
+            "# hakios-declared-write: a note on a line of its own\n"
+            "fastboot flash boot boot.img\n",
+            encoding="utf-8",
+        )
+        findings = [item for item in audit.scan_file(path) if item.category == audit.PERSISTENT]
+        self.assertEqual(len(findings), 1)
+        self.assertFalse(findings[0].mitigated)
+
     def test_scan_tree_finds_the_source_but_skips_test_dirs(self) -> None:
         findings = audit.scan_tree(self.root)
         self.assertTrue(any("workflow.sh" in item.path for item in findings))
